@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - working-directory: cakra
         run: |
-          set -eu
+          set -euo pipefail
           b="$ANDROID_HOME/build-tools/35.0.0"
           j="$ANDROID_HOME/platforms/android-35/android.jar"
           if [ ! -f "$j" ] || [ ! -x "$b/d8" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"; fi
@@ -32,6 +32,36 @@ jobs:
           path: |
             cakra/aligned.apk
             cakra/apksigner.jar
+      - name: Verify offline signature or sign using long-term identity
+        working-directory: cakra
+        env:
+          CAKRA_SIGNING_PEM: ${{ secrets.CAKRA_SIGNING_PEM }}
+        run: |
+          set -euo pipefail
+          b="$ANDROID_HOME/build-tools/35.0.0"
+          apk=CAKRA-V1.2.3.apk
+          if [ -f "../signed/$apk" ]; then
+            cp "../signed/$apk" .
+            echo "5f91060bc7ee73249ded62de73ed39e749187bddd64eeaa230057ed284ae38ed  $apk" | sha256sum -c -
+          elif [ -n "$CAKRA_SIGNING_PEM" ]; then
+            printf '%s\n' "$CAKRA_SIGNING_PEM" | openssl pkcs8 -topk8 -nocrypt -outform DER | "$b/apksigner" sign --key /dev/stdin --cert release.crt --v1-signing-enabled false --v4-signing-enabled false --out "$apk" aligned.apk
+          else
+            echo 'Offline signing required. No temporary certificates permitted.'
+            exit 1
+          fi
+          unset CAKRA_SIGNING_PEM
+          "$b/apksigner" verify --verbose --print-certs "$apk" | tee verify.log
+          echo 42a69806f6bf8862abec40d4eadd29288823ea6a67cfbcc5c54252c7614a40b6 > CAKRA-Certificate.sha256
+          awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' verify.log | diff - CAKRA-Certificate.sha256
+          grep -Fx 'Number of signers: 1' verify.log
+          "$b/aapt2" dump badging "$apk" > badging.txt
+          grep "^package: name='tech.cakra.monitor' versionCode='6' versionName='1.2.3'" badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CAKRA-Android
+          path: |
+            cakra/CAKRA-V1.2.3.apk
+            cakra/CAKRA-Certificate.sha256
   windows:
     runs-on: windows-latest
     steps:
@@ -64,3 +94,21 @@ jobs:
             cakra/*.dll
             cakra/MHz.txt
             cakra/README.md
+  publish:
+    needs: [android, windows]
+    if: github.ref == 'refs/heads/cakra-v1' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.2.3]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cp CAKRA-Android/CAKRA-* .
+          (cd CAKRA-Windows-x64 && zip -r ../CAKRA-Windows-V1.2.3.zip .)
+          sha256sum CAKRA-V1.2.3.apk CAKRA-Windows-V1.2.3.zip CAKRA-Certificate.sha256 > SHA256SUMS.txt
+          gh release create cakra-v1.2.3 CAKRA-V1.2.3.apk CAKRA-Windows-V1.2.3.zip CAKRA-Certificate.sha256 SHA256SUMS.txt --target "$GITHUB_SHA" --title 'CAKRA V1.2.3 • Stable Android Signing' --notes-file CAKRA-Windows-x64/README.md
+          gh release view cakra-v1.2.3 --json assets,url
