@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Threading;
 class Centre:Form {
  const string dll="rtlsdr.dll";
+ [DllImport(dll)] static extern uint rtlsdr_get_device_count();
  [DllImport(dll)] static extern int rtlsdr_open(out IntPtr dev,uint index);
  [DllImport(dll)] static extern int rtlsdr_close(IntPtr dev);
  [DllImport(dll)] static extern int rtlsdr_set_center_freq(IntPtr dev,uint freq);
@@ -70,6 +71,7 @@ class Centre:Form {
  Post(()=>{seen=DateTime.Now;phone.Text=line;Record(line);});
  }}}
  [STAThread]static int Main(string[] args){
+ if(args.Length>0&&args[0]=="--driver"){try{rtlsdr_get_device_count();return 0;}catch{return 2;}}
  if(args.Length>0&&args[0]=="--test")return Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Sign("a","hi")!=Sign("b","hi")?0:1;
  Application.EnableVisualStyles();Application.Run(new Centre());return 0;}
 }

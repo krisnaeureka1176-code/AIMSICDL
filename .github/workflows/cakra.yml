@@ -43,6 +43,7 @@ jobs:
           Expand-Archive driver.zip driver
           Get-ChildItem driver -Recurse -Filter *.dll | Where-Object { $_.DirectoryName -match 'x64' } | Copy-Item -Destination .
           if (!(Test-Path rtlsdr.dll)) { throw 'DLL missing' }
+          if ((Start-Process ./CAKRA.exe -ArgumentList '--driver' -Wait -PassThru).ExitCode) { throw 'DLL load' }
       - uses: actions/upload-artifact@v4
         with:
           name: CAKRA-Windows-x64

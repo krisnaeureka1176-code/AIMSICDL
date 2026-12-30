@@ -47,7 +47,11 @@ public class Sensor extends Activity {
  long now=c.getTimeStamp()/1000000;
  if(now<=last||SystemClock.elapsedRealtime()-now>60000)continue;
  String rat=c instanceof CellInfoLte?"LTE":c instanceof CellInfoNr?"NR":c instanceof CellInfoGsm?"GSM":c instanceof CellInfoWcdma?"UMTS":"OTHER";
- int db=c.getCellSignalStrength().getDbm();
+ int db=Build.VERSION.SDK_INT>=30?c.getCellSignalStrength().getDbm():
+ c instanceof CellInfoLte?((CellInfoLte)c).getCellSignalStrength().getDbm():
+ c instanceof CellInfoGsm?((CellInfoGsm)c).getCellSignalStrength().getDbm():
+ c instanceof CellInfoNr?((CellInfoNr)c).getCellSignalStrength().getDbm():
+ c instanceof CellInfoWcdma?((CellInfoWcdma)c).getCellSignalStrength().getDbm():0;
  String power=db>=-160&&db<0?""+db:"NA";
  boolean warn=(prev.equals("LTE")||prev.equals("NR"))&&rat.equals("GSM")&&now-last<90000;
  display.setText(rat+"    "+power+" dBm\n"+(warn?"Periksa perpindahan ke 2G":"Sampel diterima")+"\n"+new Date());
