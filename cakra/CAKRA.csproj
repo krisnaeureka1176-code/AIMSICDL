@@ -5,4 +5,5 @@
 <SelfContained>true</SelfContained><PublishSingleFile>true</PublishSingleFile>
 <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
 </PropertyGroup>
+<ItemGroup><PackageReference Include="QRCoder" Version="1.6.0" /></ItemGroup>
 </Project>
