@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Threading;
-class Centre:Form {
+partial class Centre:Form {
  const string dll="rtlsdr.dll";
  [DllImport(dll)] static extern uint rtlsdr_get_device_count();
  [DllImport(dll)] static extern int rtlsdr_open(out IntPtr dev,uint index);
@@ -27,18 +27,18 @@ class Centre:Form {
  void Record(string s){
  string line=DateTime.Now.ToString("HH:mm:ss")+"    "+s;log.Items.Insert(0,line);if(log.Items.Count>500)log.Items.RemoveAt(500);}
  Centre(){
- Text="CAKRA IMSI-Catcher Detector 1.0   /   Command Centre";ClientSize=new Size(850,610);
+ Text="CAKRA IMSI-Catcher Detector 1.1   /   Command Centre";ClientSize=new Size(850,610);
  BackColor=Color.FromArgb(14,30,46);Font=new Font("Segoe UI",11);
  byte[] b=new byte[8];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(b);
  pin=(BitConverter.ToUInt64(b,0)%1000000000000UL).ToString("D12");
- Line("CAKRA     /     COMMAND CENTRE     1.0",18,19);
+ Line("CAKRA     /     COMMAND CENTRE     1.1",18,19);
  string ips="";foreach(var a in Dns.GetHostAddresses(Dns.GetHostName()))if(a.AddressFamily==AddressFamily.InterNetwork)ips+=a+"  ";
  Line("Kode sesi   "+pin+"      IPv4   "+ips,69,12);
  phone=Line("Android   /   menunggu UDP 41761",111,14);
- var timer=new System.Windows.Forms.Timer{Interval=1000};timer.Tick+=(s,e)=>{if((DateTime.Now-seen).TotalSeconds>60)phone.Text="Android   /   belum ada data dalam 60 detik terakhir";};timer.Start();
+ var timer=new System.Windows.Forms.Timer{Interval=1000};timer.Tick+=(s,e)=>{if((DateTime.Now-seen).TotalSeconds>60){alert.Text="Tidak ada laporan baru";phone.Text="Android   /   belum ada data dalam 60 detik terakhir";}};timer.Start();
  for(int i=0;i<4;i++)rows[i]=Line("RTL "+i+"   /   membuka USB",164+39*i,12);
- Line("Riwayat sesi   •   Perubahan jaringan perlu diverifikasi",325,12);
- log.SetBounds(25,365,800,215);log.BackColor=Color.FromArgb(23,46,64);log.ForeColor=Color.White;Controls.Add(log);
+ SetupMap();
+ log.SetBounds(395,365,430,215);log.HorizontalScrollbar=true;log.BackColor=Color.FromArgb(23,46,64);log.ForeColor=Color.White;Controls.Add(log);
  Shown+=(s,e)=>{Worker(Listen);for(int i=0;i<4;i++){int j=i;Worker(()=>Radio(j));}};
  }
  static double Power(byte[] b){
@@ -54,7 +54,7 @@ class Centre:Form {
  while(true){int n;if(rtlsdr_read_sync(d,buf,buf.Length,out n)!=0||n!=buf.Length)throw new Exception("Baca USB gagal");
  if(DateTime.UtcNow<next)continue;next=DateTime.UtcNow.AddSeconds(1);
  string msg="RTL "+i+"      "+f/1000000+" MHz      "+Power(buf).ToString("F1")+" dBFS      "+DateTime.Now.ToString("HH:mm:ss");
- Post(()=>rows[i].Text=msg);}
+ double value=Power(buf);DateTime when=DateTime.UtcNow;Post(()=>{rf[i].Read(value,when);rows[i].Text=msg+(rf[i].state<0?"   Belajar":rf[i].state==1?"   Anomali":"   Stabil");});}
  }catch(Exception e){string err="RTL "+i+"   /   "+e.Message;Post(()=>rows[i].Text=err);}
  finally{if(d!=IntPtr.Zero)rtlsdr_close(d);}
  }
@@ -66,12 +66,12 @@ class Centre:Form {
  while(true){
  byte[] data=udp.Receive(ref ep);if(data.Length>160)continue;
  string s=Encoding.ASCII.GetString(data);string[] v=s.Split('|');
- if(v.Length!=5||Sign(pin,s.Substring(0,s.LastIndexOf('|')))!=v[4]||!ids.Add(v[3]))continue;
- string line=ep.Address+"    "+v[0]+"    "+v[1]+" dBm"+(v[2]=="1"?"    PERIKSA TRANSISI 2G":"");
- Post(()=>{seen=DateTime.Now;phone.Text=line;Record(line);});
+ if(v.Length!=8||Sign(pin,s.Substring(0,s.LastIndexOf('|')))!=v[7]||!ids.Add(v[3]))continue;
+ string ip=ep.Address.ToString();
+ Post(()=>Report(ip,v));
  }}}
  [STAThread]static int Main(string[] args){
  if(args.Length>0&&args[0]=="--driver"){try{rtlsdr_get_device_count();return 0;}catch{return 2;}}
- if(args.Length>0&&args[0]=="--test")return Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Sign("a","hi")!=Sign("b","hi")?0:1;
+ if(args.Length>0&&args[0]=="--test")return Verify()&&Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Sign("a","hi")!=Sign("b","hi")?0:1;
  Application.EnableVisualStyles();Application.Run(new Centre());return 0;}
 }

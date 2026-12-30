@@ -21,9 +21,10 @@ public class Sensor extends Activity {
  super.onCreate(b);
  LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(40,50,40,40);p.setBackgroundColor(0xff102030);
  ScrollView sc=new ScrollView(this);sc.addView(p);setContentView(sc);
- p.addView(label("CAKRA   /   SENSOR    1.0",22));
+ p.addView(label("CAKRA   /   SENSOR    1.1",22));
  p.addView(ip=new EditText(this));ip.setHint("IPv4 PC • kosong untuk lokal");
  p.addView(key=new EditText(this));key.setHint("Kode sesi Windows");key.setInputType(129);
+ gps=new CheckBox(this);gps.setText("Bagikan GPS ke PC melalui LAN tanpa enkripsi (opsional)");p.addView(gps);
  Button start=new Button(this);start.setText("Mulai / hentikan");p.addView(start);
  p.addView(display=label("Aktifkan lokasi dan izinkan lokasi presisi. Pemantauan berhenti saat aplikasi ditinggalkan.",17));
  p.addView(link=label("Wi-Fi lokal • UDP 41761",14));
@@ -31,10 +32,26 @@ public class Sensor extends Activity {
  if(active){stop();return;}
  if(checkSelfPermission("android.permission.ACCESS_FINE_LOCATION")!=0){
  requestPermissions(new String[]{"android.permission.ACCESS_COARSE_LOCATION","android.permission.ACCESS_FINE_LOCATION"},1);return;}
- active=true;prev="";last=0;getWindow().addFlags(128);tick();
+ if(gps.isChecked())try{
+ getSystemService(android.location.LocationManager.class).requestLocationUpdates("gps",5000,0,listener);
+ }catch(Exception e){link.setText("GPS gagal");return;}
+ gps.setEnabled(false);active=true;prev="";last=0;getWindow().addFlags(128);tick();
  });
  }
- void stop(){active=false;h.removeCallbacksAndMessages(null);getWindow().clearFlags(128);link.setText("Berhenti");}
+ CheckBox gps;
+ android.location.Location fix;
+ android.location.LocationListener listener=new android.location.LocationListener(){
+ public void onLocationChanged(android.location.Location l){if(active)fix=l;}
+ public void onProviderDisabled(String p){fix=null;}
+ public void onProviderEnabled(String p){}
+ public void onStatusChanged(String p,int status,Bundle b){}
+ };
+ String point(){
+ if(!gps.isChecked()||fix==null||SystemClock.elapsedRealtime()-fix.getElapsedRealtimeNanos()/1000000>30000)return "NA|NA";
+ return String.format(Locale.US,"%.5f|%.5f",fix.getLatitude(),fix.getLongitude());
+ }
+ void stop(){active=false;
+ if(gps!=null){gps.setEnabled(true);fix=null;getSystemService(android.location.LocationManager.class).removeUpdates(listener);}h.removeCallbacksAndMessages(null);getWindow().clearFlags(128);link.setText("Berhenti");}
  protected void onPause(){super.onPause();stop();}
  void tick(){
  if(!active)return;
@@ -55,8 +72,9 @@ public class Sensor extends Activity {
  String power=db>=-160&&db<0?""+db:"NA";
  boolean warn=(prev.equals("LTE")||prev.equals("NR"))&&rat.equals("GSM")&&now-last<90000;
  display.setText(rat+"    "+power+" dBm\n"+(warn?"Periksa perpindahan ke 2G":"Sampel diterima")+"\n"+new Date());
+ if(warn)try{android.media.RingtoneManager.getRingtone(Sensor.this,android.media.RingtoneManager.getDefaultUri(2)).play();}catch(Exception ignored){}
  prev=rat;last=now;
- send(rat+"|"+power+"|"+(warn?1:0)+"|"+UUID.randomUUID());return;
+ send(rat+"|"+power+"|"+(warn?1:0)+"|"+UUID.randomUUID()+"|"+point()+"|"+(SystemClock.elapsedRealtime()-now));return;
  }
  display.setText("Belum ada sampel baru. Periksa lokasi dan SIM.");
  }});}catch(Exception e){display.setText(e.toString());}
