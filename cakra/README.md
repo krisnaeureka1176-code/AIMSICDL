@@ -1,6 +1,11 @@
-# CAKRA V1.2.2 Multi-Device 4G/5G Intelligence Edition
+# CAKRA V1.2.3 Multi-Device 4G/5G Intelligence Edition
 
-Prototipe untuk uji lapangan, Android 10+ dan Windows 10/11 x64. Paket Windows membawa runtime .NET dan DLL RTL-SDR. Operasi lokal tanpa Python atau internet. Hapus aplikasi uji lama bila tanda tangan berbeda. Kunci uji APK berganti tiap build dan EXE belum ditandatangani. Gunakan versi 1.2.2 di kedua sisi.
+Prototipe untuk uji lapangan, Android 10+ dan Windows 10/11 x64. Paket Windows membawa runtime .NET dan DLL RTL-SDR. Operasi lokal tanpa Python atau internet. APK V1.2.3 memakai sertifikat rilis jangka panjang. EXE belum ditandatangani. Command Centre V1.2.2 tetap kompatibel. Jika mengganti EXE, tutup program dan pertahankan MHz.txt serta data akun Windows.
+
+## Migrasi satu kali dari versi uji
+V1.2.2 dan versi terdahulu memakai kunci sementara yang tidak disimpan. Catat pengaturan, hapus APK lama hanya jika siap kehilangan data lokal HP, instal V1.2.3 lalu pasangkan satu kali dan atur kembali izin Android. Kunci pasangan Windows tidak perlu direset.
+
+Untuk pembaruan setelah V1.2.3, pasang APK dengan sertifikat yang sama dan versionCode lebih tinggi melalui opsi Perbarui. Jangan hapus data atau uninstall. Jika Android menolak tanda tangan, hentikan instalasi. CAKRA-Certificate.sha256 berisi sidik jari sertifikat APK.
 
 ## Pairing sekali melalui QR atau PIN
 Buka Pairing QR / PIN pada Windows. Pilih IPv4 Wi-Fi PC atau Otomatis. Di HP tekan Pindai QR Command Centre, beri izin kamera dan arahkan ke seluruh kotak. Periksa IPv4, pilih berbagi GPS bila perlu lalu tekan Mulai. Setelah izin lokasi pertama kali, tekan Mulai lagi. Pastikan ID HP muncul di PC. Ulangi untuk HP lainnya. Kamera hanya memproses pratinjau lokal saat memindai. Tidak perlu aplikasi pemindai eksternal.

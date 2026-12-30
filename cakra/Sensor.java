@@ -37,7 +37,7 @@ public class Sensor extends Activity {
  public void onCreate(Bundle b){
  super.onCreate(b);p=new LinearLayout(this);p.setOrientation(1);p.setPadding(36,45,36,36);p.setBackgroundColor(0xff102030);
  ScrollView sc=new ScrollView(this);sc.addView(p);setContentView(sc);
- label("CAKRA   /   4G + 5G    1.2.2",23);
+ label("CAKRA   /   4G + 5G    1.2.3",23);
  lan=new CheckBox(this);lan.setText("Hubungkan ke PC • Distributed / Hybrid");p.addView(lan);
  scan=new Button(this);scan.setText("Pindai QR Command Centre");p.addView(scan);
  scan.setOnClickListener(v->{

@@ -27,11 +27,11 @@ partial class Centre:Form {
  void Record(string s){
  string line=DateTime.Now.ToString("HH:mm:ss")+"    "+s;log.Items.Insert(0,line);if(log.Items.Count>500)log.Items.RemoveAt(500);}
  Centre(){
- Text="CAKRA IMSI-Catcher Detector 1.2.2   /   Command Centre";ClientSize=new Size(850,794);
+ Text="CAKRA IMSI-Catcher Detector 1.2.3   /   Command Centre";ClientSize=new Size(850,794);
  BackColor=Color.FromArgb(14,30,46);Font=new Font("Segoe UI",11);
  session=LoadSecret(vault);
  pin=Convert.ToBase64String(session).TrimEnd('=').Replace('+','-').Replace('/','_');
- Line("CAKRA     /     COMMAND CENTRE     1.2.2",18,19);
+ Line("CAKRA     /     COMMAND CENTRE     1.2.3",18,19);
  string ips="";foreach(var a in Dns.GetHostAddresses(Dns.GetHostName()))if(a.AddressFamily==AddressFamily.InterNetwork)ips+=a+"  ";
  Button qr=new Button{Text="Pairing QR / PIN",Left=25,Top=66,Width=260,Height=37,ForeColor=Color.White};
  Controls.Add(qr);qr.Click+=(s,e)=>ShowPair(ips);
