@@ -13,7 +13,7 @@ public class Monitor extends Service {
  static volatile boolean active;
  static volatile String view="Siap",status="";
  Handler h=new Handler(Looper.getMainLooper());
- String host,pin,id,prev="";
+ volatile String host;String pin,id,prev="";boolean discover;
  boolean gps;
  long last;
  public IBinder onBind(Intent i){return null;}
@@ -93,7 +93,7 @@ public class Monitor extends Service {
  ConnectivityManager cm=getSystemService(ConnectivityManager.class);boolean ok=false;
  for(Network n:cm.getAllNetworks()){NetworkCapabilities cap=cm.getNetworkCapabilities(n);if(cap!=null&&cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){n.bindSocket(s);ok=true;break;}}
  if(!ok)throw new Exception("Wi-Fi belum tersambung");
- s.setSoTimeout(2000);String ip=host;
+ s.setSoTimeout(2000);String ip=discover?"":host;
  if(ip.isEmpty()){
  s.setBroadcast(true);byte[] q="CAKRA12?".getBytes();
  s.send(new DatagramPacket(q,q.length,InetAddress.getByName("255.255.255.255"),41761));
@@ -109,9 +109,10 @@ public class Monitor extends Service {
  s.connect(InetAddress.getByName(ip),41761);
  s.send(new DatagramPacket(data,data.length));
  DatagramPacket ack=new DatagramPacket(new byte[32],32);s.receive(ack);
- if(ack.getLength()!=16||!Arrays.equals(Arrays.copyOfRange(enc,enc.length-16,enc.length),Arrays.copyOf(ack.getData(),16)))throw new Exception("ACK salah");
- status="Terkirim ke "+ip;
- }catch(Exception e){status="Tanpa konfirmasi PC • cek Wi-Fi, kode dan jam. "+e.getMessage();}
+ Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(android.util.Base64.decode(pin,11),"HmacSHA256"));
+ if(ack.getLength()!=32||!java.security.MessageDigest.isEqual(mac.doFinal(data),ack.getData()))throw new Exception("ACK salah");
+ host=ip;discover=false;status="Terkirim ke "+ip;
+ }catch(Exception e){discover=!discover;status="Mencoba ulang • tanpa konfirmasi PC • cek Wi-Fi, kode dan jam. "+e.getMessage();}
  }).start();
  }
 }

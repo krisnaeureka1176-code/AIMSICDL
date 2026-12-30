@@ -50,7 +50,7 @@ public class Scan extends Activity implements SurfaceHolder.Callback {
        done=true;
        setResult(RESULT_OK,new Intent().putExtra("ip",result[1]).putExtra("key",result[2]));finish();return;
       }
-      hint.setText("QR tidak dikenali. Gunakan QR dari Command Centre CAKRA V1.2.1.");
+      hint.setText("QR tidak dikenali. Gunakan QR dari Command Centre CAKRA V1.2.2.");
      }catch(Exception ignored){}
      surface.postDelayed(()->{if(c==camera&&!done)c.setOneShotPreviewCallback(this);},180);
     }

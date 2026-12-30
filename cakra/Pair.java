@@ -6,7 +6,7 @@ import com.google.zxing.qrcode.QRCodeReader;
 final class Pair {
  static String[] parse(String text){
   String[] parts=text.split("[|]",-1);
-  if(parts.length!=3||!parts[0].equals("CAKRA121")||!parts[2].matches("[A-Za-z0-9_-]{22}"))return null;
+  if(parts.length!=3||!parts[0].equals("CAKRA122")||!parts[2].matches("[A-Za-z0-9_-]{22}"))return null;
   if(!parts[1].isEmpty()){
    String[] octets=parts[1].split("[.]",-1);
    if(octets.length!=4)return null;

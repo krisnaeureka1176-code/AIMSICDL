@@ -27,13 +27,13 @@ partial class Centre:Form {
  void Record(string s){
  string line=DateTime.Now.ToString("HH:mm:ss")+"    "+s;log.Items.Insert(0,line);if(log.Items.Count>500)log.Items.RemoveAt(500);}
  Centre(){
- Text="CAKRA IMSI-Catcher Detector 1.2.1   /   Command Centre";ClientSize=new Size(850,794);
+ Text="CAKRA IMSI-Catcher Detector 1.2.2   /   Command Centre";ClientSize=new Size(850,794);
  BackColor=Color.FromArgb(14,30,46);Font=new Font("Segoe UI",11);
- session=RandomNumberGenerator.GetBytes(16);
+ session=LoadSecret(vault);
  pin=Convert.ToBase64String(session).TrimEnd('=').Replace('+','-').Replace('/','_');
- Line("CAKRA     /     COMMAND CENTRE     1.2.1",18,19);
+ Line("CAKRA     /     COMMAND CENTRE     1.2.2",18,19);
  string ips="";foreach(var a in Dns.GetHostAddresses(Dns.GetHostName()))if(a.AddressFamily==AddressFamily.InterNetwork)ips+=a+"  ";
- Button qr=new Button{Text="Pairing QR",Left=25,Top=66,Width=260,Height=37,ForeColor=Color.White};
+ Button qr=new Button{Text="Pairing QR / PIN",Left=25,Top=66,Width=260,Height=37,ForeColor=Color.White};
  Controls.Add(qr);qr.Click+=(s,e)=>ShowPair(ips);
  Line("IPv4   "+ips,70,11).Left=305;
  Button hybrid=new Button{Text="Aktifkan Hybrid",Left=631,Top=18,Width=190,Height=38,ForeColor=Color.White};
@@ -51,14 +51,22 @@ partial class Centre:Form {
  }
  static byte[] QrBytes(string ip,string secret){
   using(var gen=new QRCoder.QRCodeGenerator())
-  using(var data=gen.CreateQrCode("CAKRA121|"+ip+"|"+secret,QRCoder.QRCodeGenerator.ECCLevel.Q))
+  using(var data=gen.CreateQrCode("CAKRA122|"+ip+"|"+secret,QRCoder.QRCodeGenerator.ECCLevel.Q))
   using(var qr=new QRCoder.PngByteQRCode(data))return qr.GetGraphic(8);
  }
  void ShowPair(string ips){
-  using(var dialog=new Form{Text="CAKRA  /  Pairing QR",ClientSize=new Size(480,590),StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
+  using(var dialog=new Form{Text="CAKRA  /  Pairing QR / PIN",ClientSize=new Size(480,650),StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
    var list=new ComboBox{Left=25,Top=42,Width=430,DropDownStyle=ComboBoxStyle.DropDownList};
    var image=new PictureBox{Left=20,Top=84,Width=440,Height=440,BackColor=Color.White,SizeMode=PictureBoxSizeMode.CenterImage};
-   var manual=new TextBox{Left=25,Top=538,Width=430,ReadOnly=true,Text="Manual: "+pin};
+   var manual=new Label{Left=25,Top=530,Width=435,Height=59};
+   var reset=new Button{Left=25,Top=590,Width=430,Height=40,Text="Cabut semua pasangan"};
+   dialog.Controls.Add(reset);
+   reset.Click+=(s,e)=>{
+    if(MessageBox.Show("Semua HP perlu dipasangkan ulang. Lanjutkan?","CAKRA",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+    session=LoadSecret(vault,true);pin=Convert.ToBase64String(session).TrimEnd('=').Replace('+','-').Replace('/','_');
+    dialog.Close();
+   };
+   OpenTicket(dialog,manual);
    dialog.Controls.AddRange(new Control[]{list,image,manual,new Label{Text="Pilih IPv4 Wi-Fi PC lalu pindai dari CAKRA Android",Left=25,Top=12,Width=435,Height=28}});
    list.Items.Add("Otomatis (Wi-Fi lokal)");
    foreach(string ip in ips.Split(' ',StringSplitOptions.RemoveEmptyEntries))if(ip!="127.0.0.1")list.Items.Add(ip);
@@ -115,15 +123,15 @@ partial class Centre:Form {
  while(true)try{
  byte[] data=udp.Receive(ref ep);
  if(data.Length==8&&Encoding.ASCII.GetString(data)=="CAKRA12?"){udp.Send(Encoding.ASCII.GetBytes("CAKRA12!"),8,ep);continue;}
- var v=Decode(data,session);if(v==null)continue;
+ var current=session;var v=Decode(data,current);if(v==null)continue;
  string token=Convert.ToHexString(data,0,12);if(!ids.Add(token))continue;
  queue.Enqueue(token);if(queue.Count>8192)ids.Remove(queue.Dequeue());
- Post(()=>Report(v[3],v));udp.Send(data.AsSpan(data.Length-16).ToArray(),16,ep);
+ Post(()=>Report(v[3],v));udp.Send(HMACSHA256.HashData(current,data),32,ep);
  }catch(SocketException ex){Post(()=>Record(ex.Message));}
  }}
  [STAThread]static int Main(string[] args){
  if(args.Length>0&&args[0]=="--qrtest"){File.WriteAllBytes("sample.png",QrBytes("192.168.1.123","abcdefghijklmnopqrstuw"));return 0;}
  if(args.Length>0&&args[0]=="--driver"){try{rtlsdr_get_device_count();return 0;}catch{return 2;}}
- if(args.Length>0&&args[0]=="--test")return Verify()&&Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Protocol()?0:1;
- Application.EnableVisualStyles();Application.Run(new Centre());return 0;}
+ if(args.Length>0&&args[0]=="--test")return CheckPersistence()&&Verify()&&Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Protocol()?0:1;
+ Application.EnableVisualStyles();try{Application.Run(new Centre());}catch(Exception ex){MessageBox.Show(ex.Message,"CAKRA");return 1;}return 0;}
 }
