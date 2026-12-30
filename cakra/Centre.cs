@@ -27,19 +27,26 @@ partial class Centre:Form {
  void Record(string s){
  string line=DateTime.Now.ToString("HH:mm:ss")+"    "+s;log.Items.Insert(0,line);if(log.Items.Count>500)log.Items.RemoveAt(500);}
  Centre(){
- Text="CAKRA IMSI-Catcher Detector 1.1   /   Command Centre";ClientSize=new Size(850,610);
+ Text="CAKRA IMSI-Catcher Detector 1.2   /   Command Centre";ClientSize=new Size(850,794);
  BackColor=Color.FromArgb(14,30,46);Font=new Font("Segoe UI",11);
- byte[] b=new byte[8];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(b);
- pin=(BitConverter.ToUInt64(b,0)%1000000000000UL).ToString("D12");
- Line("CAKRA     /     COMMAND CENTRE     1.1",18,19);
+ session=RandomNumberGenerator.GetBytes(16);
+ pin=Convert.ToBase64String(session).TrimEnd('=').Replace('+','-').Replace('/','_');
+ Line("CAKRA     /     COMMAND CENTRE     1.2",18,19);
  string ips="";foreach(var a in Dns.GetHostAddresses(Dns.GetHostName()))if(a.AddressFamily==AddressFamily.InterNetwork)ips+=a+"  ";
- Line("Kode sesi   "+pin+"      IPv4   "+ips,69,12);
- phone=Line("Android   /   menunggu UDP 41761",111,14);
- var timer=new System.Windows.Forms.Timer{Interval=1000};timer.Tick+=(s,e)=>{if((DateTime.Now-seen).TotalSeconds>60){alert.Text="Tidak ada laporan baru";phone.Text="Android   /   belum ada data dalam 60 detik terakhir";}};timer.Start();
- for(int i=0;i<4;i++)rows[i]=Line("RTL "+i+"   /   membuka USB",164+39*i,12);
+ TextBox code=new TextBox{ReadOnly=true,Text=pin,Left=25,Top=68,Width=285,Font=new Font("Consolas",14)};
+ Controls.Add(code);Line("IPv4   "+ips,70,11).Left=323;
+ Button hybrid=new Button{Text="Aktifkan Hybrid",Left=631,Top=18,Width=190,Height=38,ForeColor=Color.White};
+ Controls.Add(hybrid);hybrid.BringToFront();
+ hybrid.Click+=(s,e)=>{hybrid.Enabled=false;hybrid.Text="Hybrid aktif";for(int i=0;i<4;i++){int j=i;Worker(()=>Radio(j));}};
+ fleet.SetBounds(25,593,800,175);fleet.View=View.Details;fleet.FullRowSelect=true;
+ foreach(string title in new[]{"ID HP","Jaringan","dBm","RSRP","RSRQ","SNR","Status","Terakhir"})fleet.Columns.Add(title,title=="Status"?138:90);
+ Controls.Add(fleet);
+ phone=Line("Distributed   /   menunggu UDP 41761",111,14);
+ var timer=new System.Windows.Forms.Timer{Interval=1000};timer.Tick+=(s,e)=>{Expire();if((DateTime.Now-seen).TotalSeconds>60){alert.Text="Tidak ada laporan baru";phone.Text="Android   /   belum ada data dalam 60 detik terakhir";}};timer.Start();
+ for(int i=0;i<4;i++)rows[i]=Line("RTL "+i+"   /   opsional • Distributed",164+39*i,12);
  SetupMap();
  log.SetBounds(395,365,430,215);log.HorizontalScrollbar=true;log.BackColor=Color.FromArgb(23,46,64);log.ForeColor=Color.White;Controls.Add(log);
- Shown+=(s,e)=>{Worker(Listen);for(int i=0;i<4;i++){int j=i;Worker(()=>Radio(j));}};
+ Shown+=(s,e)=>{Worker(Listen);};
  }
  static double Power(byte[] b){
  double sum=0;foreach(byte v in b){double x=(v-127.5)/127.5;sum+=x*x;}return 10*Math.Log10(sum/b.Length);}
@@ -58,20 +65,40 @@ partial class Centre:Form {
  }catch(Exception e){string err="RTL "+i+"   /   "+e.Message;Post(()=>rows[i].Text=err);}
  finally{if(d!=IntPtr.Zero)rtlsdr_close(d);}
  }
- static string Sign(string key,string s){using(var m=new HMACSHA256(Encoding.ASCII.GetBytes(key)))return Convert.ToBase64String(m.ComputeHash(Encoding.ASCII.GetBytes(s)));}
+ byte[] session;
+ static string[] Decode(byte[] data,byte[] key){
+ if(data.Length<29||data.Length>400)return null;
+ var plain=new byte[data.Length-28];
+ try{using(var aes=new AesGcm(key,16))aes.Decrypt(data.AsSpan(0,12),data.AsSpan(12,plain.Length),data.AsSpan(data.Length-16),plain);}
+ catch(CryptographicException){return null;}
+ string[] v=Encoding.ASCII.GetString(plain).Split('|');
+ long ts;int age;
+ if(v.Length!=12||v[3].Length!=8||!long.TryParse(v[11],out ts)||Math.Abs((double)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-ts)>120000||!int.TryParse(v[6],out age)||age<0||age>60000)return null;
+ return v;
+ }
+ static bool Protocol(){
+ var key=RandomNumberGenerator.GetBytes(16);
+ byte[] raw=Encoding.ASCII.GetBytes("LTE|-95|0|abcde123|NA|NA|100|-95|-10|9|0|"+DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+ byte[] data=new byte[raw.Length+28];RandomNumberGenerator.Fill(data.AsSpan(0,12));
+ using(var aes=new AesGcm(key,16))aes.Encrypt(data.AsSpan(0,12),raw,data.AsSpan(12,raw.Length),data.AsSpan(data.Length-16));
+ if(Decode(data,key)?[3]!="abcde123")return false;
+ data[20]^=1;return Decode(data,key)==null;
+ }
  void Listen(){
- var ids=new HashSet<string>();
+ var ids=new HashSet<string>();var queue=new Queue<string>();
  using(var udp=new UdpClient(41761)){
  IPEndPoint ep=new IPEndPoint(IPAddress.Any,0);
- while(true){
- byte[] data=udp.Receive(ref ep);if(data.Length>160)continue;
- string s=Encoding.ASCII.GetString(data);string[] v=s.Split('|');
- if(v.Length!=8||Sign(pin,s.Substring(0,s.LastIndexOf('|')))!=v[7]||!ids.Add(v[3]))continue;
- string ip=ep.Address.ToString();
- Post(()=>Report(ip,v));
- }}}
+ while(true)try{
+ byte[] data=udp.Receive(ref ep);
+ if(data.Length==8&&Encoding.ASCII.GetString(data)=="CAKRA12?"){udp.Send(Encoding.ASCII.GetBytes("CAKRA12!"),8,ep);continue;}
+ var v=Decode(data,session);if(v==null)continue;
+ string token=Convert.ToHexString(data,0,12);if(!ids.Add(token))continue;
+ queue.Enqueue(token);if(queue.Count>8192)ids.Remove(queue.Dequeue());
+ Post(()=>Report(v[3],v));udp.Send(data.AsSpan(data.Length-16).ToArray(),16,ep);
+ }catch(SocketException ex){Post(()=>Record(ex.Message));}
+ }}
  [STAThread]static int Main(string[] args){
  if(args.Length>0&&args[0]=="--driver"){try{rtlsdr_get_device_count();return 0;}catch{return 2;}}
- if(args.Length>0&&args[0]=="--test")return Verify()&&Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Sign("a","hi")!=Sign("b","hi")?0:1;
+ if(args.Length>0&&args[0]=="--test")return Verify()&&Power(new byte[]{0,255})==0&&Power(new byte[]{127,128})< -40&&Protocol()?0:1;
  Application.EnableVisualStyles();Application.Run(new Centre());return 0;}
 }

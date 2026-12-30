@@ -33,7 +33,16 @@ partial class Centre {
   public bool Ready(DateTime t){return state>=0&&(t-last).TotalSeconds<=4;}
  }
  Channel[] rf={new Channel(),new Channel(),new Channel(),new Channel()};
- Dictionary<string,Model> cells=new Dictionary<string,Model>();
+ ListView fleet=new ListView();
+ Dictionary<string,DateTime> updated=new Dictionary<string,DateTime>();
+ Dictionary<string,DateTime> alarms=new Dictionary<string,DateTime>();
+ void Expire(){
+ foreach(ListViewItem row in fleet.Items)if((DateTime.UtcNow-updated[row.Name]).TotalSeconds>60){row.SubItems[6].Text="Offline";row.ForeColor=Color.Gray;}
+ }
+ static bool Peer(Dictionary<string,DateTime> events,string id,DateTime t){
+ foreach(var pair in events)if(pair.Key!=id&&(t-pair.Value).TotalSeconds<=15)return true;
+ return false;
+ }
  Label alert;
  DateTime bell;
  static int Level(bool down,bool cell,int hits){
@@ -41,6 +50,8 @@ partial class Centre {
  }
  static bool Verify(){
   Channel c=new Channel();DateTime t=DateTime.UtcNow;
+  var events=new Dictionary<string,DateTime>{{"A",t}};
+  if(!Peer(events,"B",t)||Peer(events,"A",t)||Peer(events,"B",t.AddSeconds(16)))return false;
   for(int i=0;i<31;i++)c.Read(-30+i%2,t.AddSeconds(i-31));
   if(c.state!=0)return false;
   c.Read(-12,t);
@@ -55,11 +66,19 @@ partial class Centre {
    ready++;
    if(age<=15000&&(now-ch.anomaly).TotalSeconds<=15){hits++;channels+="!";}else channels+=".";
   }
-  string k=ip+v[0];if(!cells.ContainsKey(k))cells[k]=new Model();
-  int cell=int.TryParse(v[1],out db)?cells[k].Learn(db,12):-1;
-  int level=Level(v[2]=="1",cell==1,hits);
+  int cell=v[10]=="1"?1:v[10]=="0"?0:-1;
+  bool abnormal=v[2]=="1"||cell==1;
+  bool peer=age<=15000&&abnormal&&Peer(alarms,ip,now);
+  if(abnormal&&age<=15000)alarms[ip]=now;
+  int level=peer?1:Level(v[2]=="1",cell==1,hits);
   string reason=(v[2]=="1"?"2G ":"")+(cell==1?"sinyal HP ":"")+(age>15000?"sampel lama ": "RF "+channels);
-  string status=level==0?(ready<4||cell<0||age>15000?"DATA TERBATAS":"STABIL"):"P"+level;
+  string status=level==0?(cell<0||age>15000?"DATA TERBATAS":"STABIL"):"P"+level;
+  if(peer)reason+=" • multi-HP";
+  updated[ip]=now;
+  if(!fleet.Items.ContainsKey(ip))fleet.Items.Add(new ListViewItem(new[]{ip,"","","","","","",""}){Name=ip});
+  var row=fleet.Items[ip];row.ForeColor=level==1?Color.Firebrick:level==2?Color.DarkOrange:Color.DarkSlateGray;
+  var values=new[]{ip,v[0],v[1],v[7],v[8],v[9],status,DateTime.Now.ToString("HH:mm:ss")};
+  for(int k=1;k<8;k++)row.SubItems[k].Text=values[k];
   seen=DateTime.Now;
   phone.Text=ip+"    "+v[0]+"    "+v[1]+" dBm    |    RTL siap "+ready+"/4";
   alert.Text=status+"     "+reason;

@@ -1,4 +1,4 @@
-name: CAKRA V1.1
+name: CAKRA V1.2
 on:
   push:
     branches: [cakra-v1, master]
@@ -18,25 +18,29 @@ jobs:
           j="$ANDROID_HOME/platforms/android-35/android.jar"
           if [ ! -f "$j" ] || [ ! -x "$b/d8" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"; fi
           mkdir classes
-          javac --release 8 -cp "$j" -d classes Sensor.java
+          javac --release 8 -cp "$j" -d classes Sensor.java Monitor.java
           "$b/d8" --lib "$j" --min-api 29 classes/tech/cakra/monitor/*.class
           "$b/aapt2" link -I "$j" --manifest AndroidManifest.xml -o app.zip
           zip -q app.zip classes.dex
           "$b/zipalign" -f 4 app.zip aligned.apk
           keytool -genkeypair -alias test -keystore test.jks -storepass temporary -keypass temporary -keyalg RSA -validity 3650 -dname CN=CAKRA-Test
-          "$b/apksigner" sign --ks test.jks --ks-pass pass:temporary --out CAKRA-V1.1.apk aligned.apk
-          "$b/apksigner" verify --verbose CAKRA-V1.1.apk
+          "$b/apksigner" sign --ks test.jks --ks-pass pass:temporary --out CAKRA-V1.2.apk aligned.apk
+          "$b/apksigner" verify --verbose CAKRA-V1.2.apk
       - uses: actions/upload-artifact@v4
         with:
           name: CAKRA-Android
-          path: cakra/CAKRA-V1.1.apk
+          path: cakra/CAKRA-V1.2.apk
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
       - working-directory: cakra
         run: |
-          & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /target:winexe /platform:x64 /out:CAKRA.exe Centre.cs Fusion.cs
+          dotnet publish CAKRA.csproj -c Release -o out
+          Copy-Item out/CAKRA.exe .
           if ($LASTEXITCODE) { throw 'compile' }
           if ((Start-Process ./CAKRA.exe -ArgumentList '--test' -Wait -PassThru).ExitCode) { throw 'test' }
           Invoke-WebRequest https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/v1.3.6/Release.zip -OutFile driver.zip
@@ -54,7 +58,7 @@ jobs:
             cakra/README.md
   publish:
     needs: [android, windows]
-    if: github.ref == 'refs/heads/cakra-v1' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.1]')
+    if: github.ref == 'refs/heads/cakra-v1' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.2]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,8 +69,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          cp CAKRA-Android/CAKRA-V1.1.apk .
-          (cd CAKRA-Windows-x64 && zip -r ../CAKRA-Windows-V1.1.zip .)
-          sha256sum CAKRA-V1.1.apk CAKRA-Windows-V1.1.zip > SHA256SUMS.txt
-          gh release create cakra-v1.1 CAKRA-V1.1.apk CAKRA-Windows-V1.1.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title 'CAKRA IMSI-Catcher Detector V1.1' --notes-file CAKRA-Windows-x64/README.md
-          gh release view cakra-v1.1 --json assets,url
+          cp CAKRA-Android/CAKRA-V1.2.apk .
+          (cd CAKRA-Windows-x64 && zip -r ../CAKRA-Windows-V1.2.zip .)
+          sha256sum CAKRA-V1.2.apk CAKRA-Windows-V1.2.zip > SHA256SUMS.txt
+          gh release create cakra-v1.2 CAKRA-V1.2.apk CAKRA-Windows-V1.2.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title 'CAKRA V1.2 Multi-Device 4G/5G Intelligence Edition' --notes-file CAKRA-Windows-x64/README.md
+          gh release view cakra-v1.2 --json assets,url
