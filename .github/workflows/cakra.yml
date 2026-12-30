@@ -1,0 +1,53 @@
+name: CAKRA V1
+on:
+  push:
+    branches: [cakra-v1, master]
+    paths: ['cakra/**', '.github/workflows/cakra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: cakra
+        run: |
+          set -eu
+          b="$ANDROID_HOME/build-tools/35.0.0"
+          j="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$j" ] || [ ! -x "$b/d8" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"; fi
+          mkdir classes
+          javac --release 8 -cp "$j" -d classes Sensor.java
+          "$b/d8" --lib "$j" --min-api 29 classes/tech/cakra/monitor/*.class
+          "$b/aapt2" link -I "$j" --manifest AndroidManifest.xml -o app.zip
+          zip -q app.zip classes.dex
+          "$b/zipalign" -f 4 app.zip aligned.apk
+          keytool -genkeypair -alias test -keystore test.jks -storepass temporary -keypass temporary -keyalg RSA -validity 3650 -dname CN=CAKRA-Test
+          "$b/apksigner" sign --ks test.jks --ks-pass pass:temporary --out CAKRA-V1.apk aligned.apk
+          "$b/apksigner" verify --verbose CAKRA-V1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CAKRA-Android
+          path: cakra/CAKRA-V1.apk
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: cakra
+        run: |
+          & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /target:winexe /platform:x64 /out:CAKRA.exe Centre.cs
+          if ($LASTEXITCODE) { throw 'compile' }
+          if ((Start-Process ./CAKRA.exe -ArgumentList '--test' -Wait -PassThru).ExitCode) { throw 'test' }
+          Invoke-WebRequest https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/v1.3.6/Release.zip -OutFile driver.zip
+          Expand-Archive driver.zip driver
+          Get-ChildItem driver -Recurse -Filter *.dll | Where-Object { $_.DirectoryName -match 'x64' } | Copy-Item -Destination .
+          if (!(Test-Path rtlsdr.dll)) { throw 'DLL missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CAKRA-Windows-x64
+          path: |
+            cakra/*.exe
+            cakra/*.dll
+            cakra/MHz.txt
+            cakra/README.md
